@@ -65,7 +65,12 @@ alias tmuxa='_zsh_tmux_plugin_run'
 
 # p10k (and its gitstatus daemon) only when stdout is a tty: a script's `zsh -ic`
 # otherwise prints a red gitstatus ERROR and extra lines to stderr (dotfiles-oivj).
-[[ ! -t 1 || ! -f "$HOME/.p10k.zsh" ]] || source "$HOME/.p10k.zsh"
+# The instant prompt (sourced above, only on a tty) redirects stdout until the first
+# prompt, so `-t 1` reads false here whenever it is active; without the second test
+# the config was skipped and the configuration wizard ran in every other new window.
+if { [[ -t 1 ]] || (( ${+__p9k_instant_prompt_active} )); } && [[ -f "$HOME/.p10k.zsh" ]]; then
+  source "$HOME/.p10k.zsh"
+fi
 
 unsetopt correct_all
 unsetopt correct
