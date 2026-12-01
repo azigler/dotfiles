@@ -97,6 +97,7 @@ sync_privileged_source() {
     local sync_to=$2
     if [ ! -e "$sync_from" ]; then
         echo "❌ Error: $sync_from does not exist"
+        SYNC_FAILURES=$((SYNC_FAILURES + 1))
         return
     fi
     if ! sudo -n true 2>/dev/null; then
@@ -226,14 +227,20 @@ sync() {
                 [ -n "$CODEX_MIGRATE_TMP" ] && rm -f "$CODEX_MIGRATE_TMP"
             fi
             # Codex owns this directory and writes .system/ into it
-            # (dotfiles-4qaos). Remove only the old directory symlink.
+            # (dotfiles-4qaos). Check the source before removing the old
+            # directory symlink so a missing source leaves it intact.
             if [ "$HAS_AGENT_TIER" -eq 1 ]; then
-                if [ -L "$HOME/.codex/skills" ]; then
-                    rm -- "$HOME/.codex/skills" || exit 1
+                if [ ! -e "$AGENT_BRAIN/agents/skills" ]; then
+                    echo "❌ Error: $AGENT_BRAIN/agents/skills does not exist"
+                    SYNC_FAILURES=$((SYNC_FAILURES + 1))
+                else
+                    if [ -L "$HOME/.codex/skills" ]; then
+                        rm -- "$HOME/.codex/skills" || exit 1
+                    fi
+                    mkdir -p -- "$HOME/.codex/skills" || exit 1
+                    sync_agent_source "$AGENT_BRAIN/agents/skills" "$HOME/.codex/skills/shared"
                 fi
-                mkdir -p -- "$HOME/.codex/skills" || exit 1
             fi
-            sync_agent_source "$AGENT_BRAIN/agents/skills" "$HOME/.codex/skills/shared"
             sync_agent_source "$AGENT_BRAIN/agents/AGENTS.md" "$HOME/.codex/AGENTS.md"
             ;;
         "copilot")
