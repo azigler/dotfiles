@@ -22,7 +22,7 @@ alias openports='ss -nape --inet'
 alias countfiles="for t in files links directories; do echo \`find . -type \${t:0:1} | wc -l\` \$t; done 2> /dev/null"
 
 # Navigation aliases
-alias bd='cd "$OLDPWD"'
+# bd is beads (~/.local/bin/bd); the old bd='cd "$OLDPWD"' alias hid it (dotfiles-nllm6). Use cd - instead.
 alias rmd='/bin/rm  --recursive --force --verbose '
 alias home='cd ~'
 alias cd..='cd ..'
