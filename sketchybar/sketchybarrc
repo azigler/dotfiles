@@ -20,10 +20,22 @@ register_spaces left
 register_separator left
 register_active left
 
-##### Load and register hooks dynamically #####
+##### Load and register hooks, per host #####
+# Each Mac registers only the hooks it names (Zig 2026-12-10): one
+# machine-local, uncommitted file lists them, space- or line-separated,
+# e.g. `pp rs ss14 ts4` or `zig-computer`. This repo is public, so the
+# host-to-hook mapping lives on each machine, never in a committed line
+# (AGENTS.md rule 5). No file, or an empty one: no hooks, core items only.
+HOST_HOOKS_FILE="${SKETCHYBAR_HOST_HOOKS:-$HOME/.config/sketchybar-host-hooks}"
+HOST_HOOKS=""
+[ -r "$HOST_HOOKS_FILE" ] && HOST_HOOKS=$(grep -v '^[[:space:]]*#' "$HOST_HOOKS_FILE" | tr '\n' ' ')
 if [ -d "$HOOK_DIR" ]; then
-  for hook in "$HOOK_DIR"/*.sh; do
-    [ -f "$hook" ] || continue  # Skip if glob didn't match (literal * in filename)
+  for name in $HOST_HOOKS; do
+    hook="$HOOK_DIR/$name.sh"
+    if [ ! -f "$hook" ]; then
+      echo "sketchybarrc: $HOST_HOOKS_FILE names hook $name, but $hook does not exist" >&2
+      continue
+    fi
     source "$hook"
     # A shell function name cannot contain a hyphen, so a hook FILE named
     # `zig-computer.sh` must define `register_zig_computer` — underscores. The
