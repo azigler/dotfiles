@@ -22,8 +22,14 @@ elif [[ "$OSTYPE" == "linux-gnu"* ]]; then
     tmux_command="/usr/bin/tmux"
 fi
 
-session_name="$(hostname -s)"
-#session_name="work"
+# Inside tmux there is nothing to start or attach. Creating the home session from
+# here made a stray detached session on any host whose name differs from its
+# session (dotfiles-ntisvu, 12-13): every new shell in the real session made one.
+[ -n "$TMUX" ] && return
+
+# One tmux session per host, named for it; a machine-local zshenv can name it
+# (TMUX_HOME_SESSION) when the host name is not the session name.
+session_name="${TMUX_HOME_SESSION:-$(hostname -s)}"
 
 $tmux_command has-session -t=$session_name 2> /dev/null
 
