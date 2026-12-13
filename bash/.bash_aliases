@@ -214,8 +214,9 @@ alias ssh-pico='ssh pico@$(tailscale ip -4 pico 2>/dev/null || echo pico)'
 # claude launched from them bypassed the gateway. Pico's request log went blind on
 # 2026-07-28 with nothing to alarm on it. The wrapper reads the same per-host file
 # per invocation, which makes the setting shell-age-independent.
-#     zsh/.zig-computer.zshenv   exports ANTHROPIC_BASE_URL
-#     zsh/.metis.zshenv          exports ANTHROPIC_BASE_URL
+#     zsh/.zig-computer.zshenv   exports ANTHROPIC_BASE_URL (its own local gateway)
+# (zsh/.metis.zshenv pointed at pico's gateway; it went when that gateway was
+# retired on 2026-12-13.)
 # zsh/.zshenv sources ~/.${HOST%%.*}.zshenv; sync.sh links the matching one — there
 # is no list of hosts anywhere, so adding a box is just adding its file.
 # (A third file existed for marketing-vps until 2026-08-08. It is the shape a
@@ -237,16 +238,8 @@ alias ssh-pico='ssh pico@$(tailscale ip -4 pico 2>/dev/null || echo pico)'
 #     checked first.) For a lasting bypass, comment out the export in the per-host
 #     .zshenv.
 
-# --- goose through the pico agentgateway (local model + omni MCP) ---
-# Runs goose with its OpenAI provider pointed at the gateway's local-model route
-# (:15003 -> pico ollama). The omni MCP endpoint (:15001) is wired in goose's
-# ~/.config/goose/config.yaml. Scoped to the goose invocation only (doesn't touch
-# global OPENAI_* for other tools). Pick the model with GOOSE_MODEL (qwen3-coder:30b
-# does tool-calling well; small models fumble it). goose presents its virtual key
-# (sk-goose, from ~/.secrets) as OPENAI_API_KEY so its LLM calls are attributed to
-# "goose"; the omni MCP header (~/.config/goose/config.yaml) carries the same key for
-# tool scoping. Usage: goose-gw run -t "..."
-alias goose-gw='OPENAI_API_KEY="$GATEWAY_GOOSE_KEY" OPENAI_HOST=http://pico:15003 goose'
+# (goose-gw, which ran goose through pico's agentgateway, went when that gateway
+# was retired on 2026-12-13.)
 
 # --- harness verbs (dotfiles-xl91, Zig 2026-11-01 "Ship as proposed") ---
 # Short forms for the heaviest verbs in shell history (bv 171, lazygit 64, br 24).
