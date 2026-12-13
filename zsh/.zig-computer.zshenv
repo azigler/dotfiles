@@ -70,3 +70,11 @@ claude-secondary() {
   ( export CLAUDE_CONFIG_DIR="$seat"; claude "$@" )
 }
 claude-linearb() { lb-claude "$@" }
+
+# node's compile cache on disk, not in /tmp (dotfiles-53jb1, 2026-10-06: 1.1 G in
+# /tmp, about 105 MB a day). Node 24 CLIs call module.enableCompileCache() with no
+# dir, so the cache goes to os.tmpdir() unless this is set. It lived in the shared
+# claude/settings.json env until 2026-12-13; it moved here because it names a /home
+# path: on a Mac /home is an automount, and every node start there queried
+# automountd (2026-12-13). Per-host, like ANTHROPIC_BASE_URL above.
+export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"
