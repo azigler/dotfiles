@@ -31,7 +31,7 @@ fi
 # (TMUX_HOME_SESSION) when the host name is not the session name.
 session_name="${TMUX_HOME_SESSION:-$(hostname -s)}"
 
-$tmux_command has-session -t=$session_name 2> /dev/null
+$tmux_command has-session -t="$session_name" 2> /dev/null
 
 if [[ $? -ne 0 ]]; then
     TMUX='' $tmux_command new-session -d -s "$session_name"
