@@ -107,5 +107,5 @@ export PATH="$HOME/.local/bin:$PATH"
 [[ -f "$HOME/.zshrc.local" ]] && source "$HOME/.zshrc.local"
 
 # Added by flyctl installer
-export FLYCTL_INSTALL="/home/ubuntu/.fly"
+export FLYCTL_INSTALL="$HOME/.fly"
 export PATH="$FLYCTL_INSTALL/bin:$PATH"
