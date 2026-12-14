@@ -38,5 +38,12 @@ check_for_update_on_startup = false
 sandbox_mode = "danger-full-access"
 approval_policy = "never"
 
+# Context window (Zig 2026-12-14 ruling on the 46lh5s test): 800K, not the
+# 272K default. Measured: the model already takes >272K at the default; this
+# key only moves where the Codex CLIENT auto-compacts (95% of it = 760K).
+# One message is still capped at 1,048,576 characters by the client.
+# Top-level, so it reaches every Codex on the VPS that reads this layer.
+model_context_window = 800000
+
 [projects."/home/ubuntu/demesne"]
 trust_level = "trusted"
