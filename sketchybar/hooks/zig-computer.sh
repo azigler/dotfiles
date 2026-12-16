@@ -22,7 +22,13 @@ register_zig_computer() {
 
 if [ "$1" = "open" ]; then
   if pgrep -x alacritty >/dev/null 2>&1; then
-    OVERRIDE_TMUX=true alacritty msg create-window -e zsh -lic zig-computer
+    # The bar's PATH has `alacritty` only where Homebrew linked it. An app
+    # installed from the .dmg has no link, so fall back to the bundle binary.
+    alacritty_bin=$(command -v alacritty || echo /Applications/Alacritty.app/Contents/MacOS/alacritty)
+    # The RUNNING Alacritty spawns the new window, so a variable set on `msg`
+    # never reaches it. Set it inside the window's own command, or the shell
+    # startup attaches the window to the local tmux session instead.
+    "$alacritty_bin" msg create-window -e env OVERRIDE_TMUX=true zsh -lic zig-computer
   else
     open -a Alacritty --env OVERRIDE_TMUX=true --args -e zsh -lic zig-computer
   fi
