@@ -1,0 +1,10 @@
+[Unit]
+Description=save the tmux layout every 15 minutes
+
+[Timer]
+OnCalendar=*-*-* *:07,22,37,52:00 America/Los_Angeles
+RandomizedDelaySec=20
+Unit=tmux-save.service
+
+[Install]
+WantedBy=timers.target
