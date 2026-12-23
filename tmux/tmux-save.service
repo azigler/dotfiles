@@ -8,7 +8,9 @@ Documentation=man:tmux(1)
 
 [Service]
 Type=oneshot
-# No server: nothing to save, and not a failure.
-ExecCondition=/usr/bin/tmux has-session
+# Skip, and do not fail, when there is no server or when it is younger than 15 min:
+# at boot tmux-continuum restores from the `last` file, and a save in that time could
+# replace it with a half-restored layout. The plugin's own check waited as long.
+ExecCondition=/bin/sh -c 's=$$(/usr/bin/tmux display-message -p "#{start_time}") && [ $$(( $$(date +%%s) - s )) -ge 900 ]'
 ExecStart=/usr/bin/tmux run-shell '%h/.tmux/plugins/tmux-resurrect/scripts/save.sh quiet'
 TimeoutStartSec=120
