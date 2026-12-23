@@ -355,9 +355,9 @@ sync() {
             #   systemctl --user daemon-reload
             #   systemctl --user enable tmux.service   # boot-time ownership
             #   systemctl --user start  tmux.service   # takes effect now (disruptive)
-            # The layout save is safe to enable at any time. Then clear the plugin's check
-            # (the conf does it at each later load), so that the two never save together:
-            #   tmux set -g status-right "" && systemctl --user enable --now tmux-save.timer
+            # The layout save is safe to enable at any time; its first save turns off the
+            # plugin's check in the running server:
+            #   systemctl --user enable --now tmux-save.timer
             if [[ "$OSTYPE" == "linux-gnu"* ]] && command -v systemctl >/dev/null; then
                 sync_source "$SCRIPT_DIR/tmux/tmux.service" "$HOME/.config/systemd/user/tmux.service"
                 sync_source "$SCRIPT_DIR/tmux/tmux-save.service" "$HOME/.config/systemd/user/tmux-save.service"
