@@ -8,9 +8,10 @@ Documentation=man:tmux(1)
 
 [Service]
 Type=oneshot
-# Skip, and do not fail, when there is no server or when it is younger than 15 min:
+# Skip, and do not fail, when there is no server or when it is younger than 5 min:
 # at boot tmux-continuum restores from the `last` file, and a save in that time could
-# replace it with a half-restored layout. The plugin's own check waited as long.
-ExecCondition=/bin/sh -c 's=$$(/usr/bin/tmux display-message -p "#{start_time}") && [ $$(( $$(date +%%s) - s )) -ge 900 ]'
+# replace it with a half-restored layout. A restore takes about a minute; with 5 min the
+# first save comes 5 to 20 min after the start (the plugin's own check: 15 min).
+ExecCondition=/bin/sh -c 's=$$(/usr/bin/tmux display-message -p "#{start_time}") && [ $$(( $$(date +%%s) - s )) -ge 300 ]'
 ExecStart=/usr/bin/tmux run-shell '%h/.tmux/plugins/tmux-resurrect/scripts/save.sh quiet'
 TimeoutStartSec=120
