@@ -13,6 +13,10 @@ Type=oneshot
 # replace it with a half-restored layout. A restore takes about a minute; with 5 min the
 # first save comes 5 to 20 min after the start (the plugin's own check: 15 min).
 ExecCondition=/bin/sh -c 's=$$(/usr/bin/tmux display-message -p "#{start_time}") && [ $$(( $$(date +%%s) - s )) -ge 300 ]'
+# Tell the plugin that a save just ran, as it does itself: while its check is still in the
+# status line, the two must not save in the same second. If this save fails, the plugin
+# saves 15 min later.
+ExecStartPre=/bin/sh -c '/usr/bin/tmux set-option -g @continuum-save-last-timestamp "$$(date +%%s)"'
 ExecStart=/usr/bin/tmux run-shell '%h/.tmux/plugins/tmux-resurrect/scripts/save.sh quiet'
 # The save script reports success also when its write failed, so look at the file: a
 # non-empty `last`, or the unit fails and the plugin's check stays.
