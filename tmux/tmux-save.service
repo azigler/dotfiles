@@ -14,7 +14,10 @@ Type=oneshot
 # first save comes 5 to 20 min after the start (the plugin's own check: 15 min).
 ExecCondition=/bin/sh -c 's=$$(/usr/bin/tmux display-message -p "#{start_time}") && [ $$(( $$(date +%%s) - s )) -ge 300 ]'
 ExecStart=/usr/bin/tmux run-shell '%h/.tmux/plugins/tmux-resurrect/scripts/save.sh quiet'
-# After a good save, drop the plugin's check if a conf load without this timer left it
-# there. So the check ends only once this timer saves, and no hand step is needed.
+# The save script reports success also when its write failed, so look at the file: a
+# non-empty `last`, or the unit fails and the plugin's check stays.
+ExecStartPost=/usr/bin/test -s %h/.local/share/tmux/resurrect/last
+# Then drop the plugin's check if a conf load without this timer left it there. So the
+# check ends only once this timer saves, and no hand step is needed.
 ExecStartPost=/usr/bin/tmux if-shell -F '#{m:*continuum_save*,#{status-right}}' 'set-option -g status-right ""'
 TimeoutStartSec=120
