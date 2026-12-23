@@ -12,8 +12,11 @@ Type=oneshot
 ExecCondition=/usr/bin/tmux has-session
 # Take over where the plugin decided to save (it leaves the check out when a second server
 # runs): move its check out of the status line and note that this timer has it. A conf load
-# puts the check back; the next run takes it out again. Interval 10 min: the plugin asks if
-# that long has passed since its last save, and with 15 a run a few seconds early would skip.
-ExecStart=/usr/bin/tmux if-shell -F '#{m:*continuum_save*,#{status-right}}' 'set-option -g @continuum-save-interval 10 ; set-option -g @tmux-save-timer 1 ; set-option -g status-right ""'
+# puts the check back; the next run takes it out again.
+ExecStart=/usr/bin/tmux if-shell -F '#{m:*continuum_save*,#{status-right}}' 'set-option -g @tmux-save-timer 1 ; set-option -g status-right ""'
+# The plugin asks if its interval has passed since its last save. With its default of 15 min
+# a run a few seconds early would skip, so the default becomes 10. A value that somebody set
+# stays, and 0 still means no saves.
+ExecStart=/usr/bin/tmux if-shell -F '#{&&:#{@tmux-save-timer},#{==:#{@continuum-save-interval},}}' 'set-option -g @continuum-save-interval 10'
 ExecStart=/usr/bin/tmux if-shell -F '#{@tmux-save-timer}' "run-shell -b '%h/.tmux/plugins/tmux-continuum/scripts/continuum_save.sh'"
 TimeoutStartSec=120
