@@ -1,0 +1,14 @@
+[Unit]
+# Saves the tmux layout for tmux-resurrect (dotfiles-1qlsrr). It replaces the check
+# that tmux-continuum puts in the status line: tmux ran that one every 5 s for each
+# client, 170 times a minute, only to learn that it was not time to save.
+# `run-shell` runs the save inside the server, so it needs no TMUX variable here.
+Description=save the tmux layout (tmux-resurrect)
+Documentation=man:tmux(1)
+
+[Service]
+Type=oneshot
+# No server: nothing to save, and not a failure.
+ExecCondition=/usr/bin/tmux has-session
+ExecStart=/usr/bin/tmux run-shell '%h/.tmux/plugins/tmux-resurrect/scripts/save.sh quiet'
+TimeoutStartSec=120
