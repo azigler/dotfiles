@@ -1,27 +1,19 @@
 [Unit]
-# Saves the tmux layout for tmux-resurrect (dotfiles-1qlsrr). It replaces the check
-# that tmux-continuum puts in the status line: tmux ran that one every 5 s for each
-# client, 170 times a minute, only to learn that it was not time to save.
-# `run-shell` runs the save inside the server, so it needs no TMUX variable here.
-Description=save the tmux layout (tmux-resurrect)
+# Runs tmux-continuum's own save check from a timer (dotfiles-1qlsrr). The plugin puts the
+# check in the status line, and tmux ran it there 170 times a minute (22 process starts a
+# second), only to learn that it was not time to save. The script, its lock, its interval
+# and its save are the plugin's: only the caller changes.
+Description=save the tmux layout (tmux-continuum's check, from a timer)
 Documentation=man:tmux(1)
 
 [Service]
 Type=oneshot
-# Skip, and do not fail, when there is no server or when it is younger than 5 min:
-# at boot tmux-continuum restores from the `last` file, and a save in that time could
-# replace it with a half-restored layout. A restore takes about a minute; with 5 min the
-# first save comes 5 to 20 min after the start (the plugin's own check: 15 min).
-ExecCondition=/bin/sh -c 's=$$(/usr/bin/tmux display-message -p "#{start_time}") && [ $$(( $$(date +%%s) - s )) -ge 300 ]'
-# Tell the plugin that a save just ran, as it does itself: while its check is still in the
-# status line, the two must not save in the same second. If this save fails, the plugin
-# saves 15 min later.
-ExecStartPre=/bin/sh -c '/usr/bin/tmux set-option -g @continuum-save-last-timestamp "$$(date +%%s)"'
-ExecStart=/usr/bin/tmux run-shell '%h/.tmux/plugins/tmux-resurrect/scripts/save.sh quiet'
-# The save script reports success also when its write failed, so look at the file: a
-# non-empty `last`, or the unit fails and the plugin's check stays.
-ExecStartPost=/usr/bin/test -s %h/.local/share/tmux/resurrect/last
-# Then drop the plugin's check if a conf load without this timer left it there. So the
-# check ends only once this timer saves, and no hand step is needed.
-ExecStartPost=/usr/bin/tmux if-shell -F '#{m:*continuum_save*,#{status-right}}' 'set-option -g status-right ""'
+# No server: nothing to save, and not a failure.
+ExecCondition=/usr/bin/tmux has-session
+# Take over where the plugin decided to save (it leaves the check out when a second server
+# runs): move its check out of the status line and note that this timer has it. A conf load
+# puts the check back; the next run takes it out again. Interval 10 min: the plugin asks if
+# that long has passed since its last save, and with 15 a run a few seconds early would skip.
+ExecStart=/usr/bin/tmux if-shell -F '#{m:*continuum_save*,#{status-right}}' 'set-option -g @continuum-save-interval 10 ; set-option -g @tmux-save-timer 1 ; set-option -g status-right ""'
+ExecStart=/usr/bin/tmux if-shell -F '#{@tmux-save-timer}' "run-shell -b '%h/.tmux/plugins/tmux-continuum/scripts/continuum_save.sh'"
 TimeoutStartSec=120

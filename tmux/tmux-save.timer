@@ -1,7 +1,5 @@
 [Unit]
 Description=save the tmux layout every 15 minutes
-# tmux.conf asks if this timer is active when the server starts.
-Before=tmux.service
 
 [Timer]
 OnCalendar=*-*-* *:07,22,37,52:00 America/Los_Angeles
