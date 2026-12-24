@@ -65,6 +65,7 @@ run_case() {
     case $TMUX_TEST_CASE in
         up|other) touch "$TMUX_TEST_READY" ;;
         inside) export TMUX=private ;;
+        otherhost) export TMUX_HOME_SESSION=elsewhere ;;
     esac
     if [[ $TMUX_TEST_CASE == nonterminal ]]; then
         timeout 2s "$shell" -fic 'source "$TMUX_TEST_START"; echo RETURNED' </dev/null >"$work/out" 2>&1 || status=$?
@@ -72,6 +73,7 @@ run_case() {
         SHELL=/bin/sh timeout 12s script -eqc "${shell} -fic 'source \"\$TMUX_TEST_START\"; echo RETURNED'" /dev/null </dev/null >"$work/out" 2>&1 || status=$?
     fi
     unset TMUX
+    export TMUX_HOME_SESSION=zig-computer
     calls=$(<"$TMUX_TEST_LOG")
     # All expected calls are ordered. No extra manager or tmux invocation can pass.
     local output
@@ -100,6 +102,7 @@ for shell in bash zsh; do
     run_case "$shell" "^$has$nl$list$nl$state$nl$start_unit$nl$has$nl$create$nl$attach$" silent
     run_case "$shell" "^$has$nl$list$nl$state$nl$start_unit$nl$has$nl$create$nl$attach$" wait
     run_case "$shell" "^$has$" hanging      # it says so and returns; no attach that would hang
+    run_case "$shell" "^${has%=*}=elsewhere$nl${has%=*}=elsewhere$nl${create%zig*}elsewhere$nl${attach%=*}=elsewhere$" otherhost
     run_case "$shell" '^$' nonterminal
     run_case "$shell" '^$' inside
 done

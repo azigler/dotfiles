@@ -42,7 +42,9 @@ if [[ "$OSTYPE" == "linux-gnu"* ]]; then
             # would live in the scope of this login and could end with it (dotfiles-szsq66).
             # The unit is oneshot and stays `active` when its server dies; then a start does
             # nothing, and the server gets a unit of its own.
-            if ! timeout 2 $tmux_command list-sessions > /dev/null 2>&1; then   # allow-suppress: only its exit code counts
+            # The unit makes the session zig-computer, so a host with another name starts its own.
+            if [[ "$session_name" == zig-computer ]] &&
+               ! timeout 2 $tmux_command list-sessions > /dev/null 2>&1; then   # allow-suppress: only its exit code counts
                 if [[ "$(timeout 2 systemctl --user is-active tmux.service)" == active ]]; then
                     timeout 5 systemd-run --user --quiet --collect -p Type=oneshot -p RemainAfterExit=yes \
                         /usr/bin/tmux new-session -d -s "$session_name"
