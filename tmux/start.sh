@@ -33,10 +33,10 @@ session_name="${TMUX_HOME_SESSION:-$(hostname -s)}"
 
 if [[ "$OSTYPE" == "linux-gnu"* ]]; then
     # Each call has a limit: a server that hangs must not hang the login.
-    timeout 2 $tmux_command has-session -t "=$session_name" 2> /dev/null   # allow-suppress: only its exit code counts
+    timeout 5 $tmux_command has-session -t "=$session_name" 2> /dev/null   # allow-suppress: only its exit code counts
     case $? in
         0) ;;
-        124) echo "tmux: the server gives no answer, so this shell is not attached to it." >&2; return ;;
+        124) echo "tmux: the server gave no answer in 5 s, so this shell is not attached. Try again: tmux attach -t $session_name" >&2; return ;;
         *)
             # No server at all: the user manager starts it. A server that this login started
             # would live in the scope of this login and could end with it (dotfiles-szsq66).
