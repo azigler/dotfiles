@@ -19,7 +19,7 @@ RemainAfterExit=yes
 
 # Reuse the estate session if it already exists. The check needs only its
 # return code. # allow-suppress
-ExecStart=/bin/sh -c '/usr/bin/tmux has-session -t zig-computer 2>/dev/null || /usr/bin/tmux new-session -d -s zig-computer'
+ExecStart=/bin/sh -c '/usr/bin/tmux has-session -t =zig-computer 2>/dev/null || /usr/bin/tmux new-session -d -s zig-computer'
 ExecStop=/usr/bin/tmux kill-server
 
 [Install]

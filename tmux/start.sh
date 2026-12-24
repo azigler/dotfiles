@@ -41,12 +41,16 @@ if [[ "$OSTYPE" == linux-gnu* ]]; then
         parent=${BASHPID:-${sysparams[pid]}}
         exec {fd}< <(
             printf '%s\n' "${BASHPID:-${sysparams[pid]}}"
-            exec "$tmux_command" list-sessions -F '#{session_name}' 2>/dev/null
+            exec "$tmux_command" list-sessions -F 'tmux-session:#{session_name}' 2>&1
         )
         if IFS= read -r -t 0.75 pid <&"$fd"; then
             while IFS= read -r -t 0.75 line <&"$fd"; do
-                result=2  # Server answers, but the home session is absent.
-                if [[ "$line" == "$session_name" ]]; then result=0; break; fi
+                case "$line" in
+                    "tmux-session:$session_name") result=0; break ;;
+                    tmux-session:*) result=2 ;;  # Another session answered.
+                    'no server running on '*|'error connecting to '*' (No such file or directory)'|'no sessions') ;;
+                    *) printf '%s\n' "$line" >&2 ;;
+                esac
                 (( SECONDS < deadline )) || break
             done
             # EOF and timeout share a return code in zsh. Only signal the
@@ -72,7 +76,7 @@ if [[ "$OSTYPE" == linux-gnu* ]]; then
                     active)
                         timeout -k 0.1s 0.75s systemd-run --user --quiet --collect \
                             -p Type=oneshot -p RemainAfterExit=yes /bin/sh -c \
-                            '/usr/bin/tmux has-session -t zig-computer || /usr/bin/tmux new-session -d -s zig-computer' || :
+                            '/usr/bin/tmux has-session -t =zig-computer || /usr/bin/tmux new-session -d -s zig-computer' || :
                         ;;
                     *)
                         timeout -k 0.1s 0.75s systemctl --user start --no-block tmux.service || :
@@ -80,7 +84,7 @@ if [[ "$OSTYPE" == linux-gnu* ]]; then
                 esac
                 for try in 1 2 3; do
                     if tmux_login_probe; then probe_rc=0; break; fi
-                    if [[ $try != 3 ]]; then sleep 0.15; fi
+                    if [[ $try != 3 ]]; then sleep 0.65; fi
                 done
             fi
         fi
@@ -90,7 +94,7 @@ if [[ "$OSTYPE" == linux-gnu* ]]; then
         "$tmux_command" attach -t "$session_name"
     }
 
-    tmux_login
+    tmux_login || :
     unset -f tmux_login tmux_login_probe
     return
 fi

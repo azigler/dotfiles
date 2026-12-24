@@ -15,8 +15,11 @@ printf 'tmux %s\n' "$*" >> "$TMUX_TEST_LOG"
 case $1 in
     list-sessions|has-session)
         if [[ $TMUX_TEST_CASE == hanging ]]; then exec sleep 20; fi
-        [[ -f $TMUX_TEST_READY ]] || exit 1
-        [[ $1 != list-sessions ]] || printf 'zig-computer\n'
+        if [[ ! -f $TMUX_TEST_READY ]]; then
+            printf 'no server running on private socket\n' >&2
+            exit 1
+        fi
+        [[ $1 != list-sessions ]] || printf 'tmux-session:zig-computer\n'
         ;;
     new-session)
         if [[ $TMUX_TEST_CASE == hanging ]]; then exec sleep 20; fi
@@ -70,7 +73,9 @@ run_case() {
     unset TMUX
     calls=$(<"$TMUX_TEST_LOG")
     # All expected calls are ordered. No extra manager or tmux invocation can pass.
-    if [[ $status == 0 && $(<"$work/out") == *RETURNED* && $calls =~ $expected ]]; then
+    local output
+    output=$(<"$work/out")
+    if [[ $status == 0 && $output == *RETURNED* && $output != *'no server running'* && $calls =~ $expected ]]; then
         printf 'PASS %s %s\n' "$shell" "$TMUX_TEST_CASE"
         pass=$((pass + 1))
     else
@@ -81,9 +86,9 @@ run_case() {
 probe='tmux list-sessions [^'$'\n'']+'
 attach='tmux attach -t zig-computer'
 create='tmux new-session -d -s zig-computer'
-state='systemctl --user show [^'$'\n'']+'
+state='systemctl --user show --property=ActiveState --value tmux\.service'
 start_unit='systemctl --user start --no-block tmux.service'
-transient='systemd-run --user --quiet --collect [^'$'\n'']+'
+transient='systemd-run --user --quiet --collect .*has-session -t =zig-computer .*new-session -d -s zig-computer'
 for shell in bash zsh; do
     run_case "$shell" "^$probe"$'\n'"$attach$" up
     run_case "$shell" "^$probe"$'\n'"$state"$'\n'"$start_unit"$'\n'"$probe"$'\n'"$attach$" inactive
