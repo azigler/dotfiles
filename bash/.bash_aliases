@@ -165,7 +165,9 @@ if [ -x "$HOME/explore/tools/goose-jail/goose-jailed.sh" ]; then
 fi
 #alias vercel='bun run vercel'
 
-if [ -f "$HOME/.secrets" ]; then
+# A builder that drain-tap starts (it carries DRAIN_TAP_LEASE) gets none of the keys. Codex
+# opens an interactive shell, so without this test it loads them all again.
+if [ -f "$HOME/.secrets" ] && [ -z "${DRAIN_TAP_LEASE:-}" ]; then
     source "$HOME/.secrets"
 fi
 
