@@ -19,7 +19,7 @@ TMUX_PLUGIN_MANAGER_PATH="$HOME/.tmux/plugins/"
 if [[ "$OSTYPE" == "darwin"* ]]; then
     tmux_command="/opt/homebrew/opt/tmux/bin/tmux"
 elif [[ "$OSTYPE" == "linux-gnu"* ]]; then
-    tmux_command=tmux
+    tmux_command="${TMUX_START_BIN:-/usr/bin/tmux}"   # the variable is a test seam
 fi
 
 # Inside tmux there is nothing to start or attach. Creating the home session from
@@ -31,71 +31,30 @@ fi
 # (TMUX_HOME_SESSION) when the host name is not the session name.
 session_name="${TMUX_HOME_SESSION:-$(hostname -s)}"
 
-if [[ "$OSTYPE" == linux-gnu* ]]; then
-    # The probe replaces the old has-session client. The timed read is in
-    # the login shell, so a healthy server needs no timeout or manager process.
-    if [[ -n ${ZSH_VERSION:-} ]]; then zmodload zsh/system; fi
-    tmux_login_probe() {
-        local fd pid line parent probe_stat
-        local result=1 deadline=$((SECONDS + 1))
-        parent=${BASHPID:-${sysparams[pid]}}
-        exec {fd}< <(
-            printf '%s\n' "${BASHPID:-${sysparams[pid]}}"
-            exec "$tmux_command" list-sessions -F 'tmux-session:#{session_name}' 2>&1
-        )
-        if IFS= read -r -t 0.75 pid <&"$fd"; then
-            while IFS= read -r -t 0.75 line <&"$fd"; do
-                case "$line" in
-                    "tmux-session:$session_name") result=0; break ;;
-                    tmux-session:*) result=2 ;;  # Another session answered.
-                    'no server running on '*|'error connecting to '*' (No such file or directory)'|'no sessions') ;;
-                    *) printf '%s\n' "$line" >&2 ;;
-                esac
-                (( SECONDS < deadline )) || break
-            done
-            # EOF and timeout share a return code in zsh. Only signal the
-            # probe if it is still this shell's child and gave no answer.
-            if [[ $result == 1 && $pid == [0-9]* && -r /proc/$pid/stat ]]; then
-                probe_stat=$(</proc/"$pid"/stat)
-                case "${probe_stat##*) }" in
-                    ?\ "$parent"\ *) kill -KILL "$pid" ;;
-                esac
+if [[ "$OSTYPE" == "linux-gnu"* ]]; then
+    # Each call has a limit: a server that hangs must not hang the login.
+    timeout 2 $tmux_command has-session -t "=$session_name" 2> /dev/null   # allow-suppress: only its exit code counts
+    case $? in
+        0) ;;
+        124) echo "tmux: the server gives no answer, so this shell is not attached to it." >&2; return ;;
+        *)
+            # No server at all: the user manager starts it. A server that this login started
+            # would live in the scope of this login and could end with it (dotfiles-szsq66).
+            # The unit is oneshot and stays `active` when its server dies; then a start does
+            # nothing, and the server gets a unit of its own.
+            if ! timeout 2 $tmux_command list-sessions > /dev/null 2>&1; then   # allow-suppress: only its exit code counts
+                if [[ "$(timeout 2 systemctl --user is-active tmux.service)" == active ]]; then
+                    timeout 5 systemd-run --user --quiet --collect -p Type=oneshot -p RemainAfterExit=yes \
+                        /usr/bin/tmux new-session -d -s "$session_name"
+                else
+                    timeout 5 systemctl --user start tmux.service
+                fi
             fi
-        fi
-        exec {fd}<&-
-        return "$result"
-    }
-
-    tmux_login() {
-        local probe_rc=0 unit_state try
-        tmux_login_probe || probe_rc=$?
-        if [[ $probe_rc == 1 ]]; then
-            if unit_state=$(timeout -k 0.1s 0.75s systemctl --user show \
-                    --property=ActiveState --value tmux.service); then
-                case "$unit_state" in
-                    active)
-                        timeout -k 0.1s 0.75s systemd-run --user --quiet --collect \
-                            -p Type=oneshot -p RemainAfterExit=yes /bin/sh -c \
-                            '/usr/bin/tmux has-session -t =zig-computer || /usr/bin/tmux new-session -d -s zig-computer' || :
-                        ;;
-                    *)
-                        timeout -k 0.1s 0.75s systemctl --user start --no-block tmux.service || :
-                        ;;
-                esac
-                for try in 1 2 3; do
-                    if tmux_login_probe; then probe_rc=0; break; fi
-                    if [[ $try != 3 ]]; then sleep 0.65; fi
-                done
-            fi
-        fi
-        if [[ $probe_rc != 0 ]]; then
-            TMUX='' timeout --foreground -k 0.1s 0.75s "$tmux_command" new-session -d -s "$session_name" || return 0
-        fi
-        "$tmux_command" attach -t "$session_name"
-    }
-
-    tmux_login || :
-    unset -f tmux_login tmux_login_probe
+            # The server is there without this session, or the manager could not help.
+            timeout 2 $tmux_command has-session -t "=$session_name" 2> /dev/null ||   # allow-suppress: as above
+                TMUX='' timeout 5 $tmux_command new-session -d -s "$session_name" ;;
+    esac
+    $tmux_command attach -t "=$session_name"
     return
 fi
 
