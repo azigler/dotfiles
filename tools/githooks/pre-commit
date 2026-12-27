@@ -37,6 +37,7 @@
 #   * every staged `*.sh` parses (`bash -n`). Cheap, and it is the failure that
 #     costs the most here — these scripts run on a machine being provisioned,
 #     often over a pipe to bash, where a syntax error lands halfway through.
+#   * a commit of mac.upgrade.sh, or of its suite, runs that suite.
 #
 # If a real test suite ever lands in this repo, add it below by name. Do not
 # reintroduce a filename-convention mapping: the lesson of the old body is that
@@ -69,11 +70,18 @@ while IFS= read -r f; do
   fi
 done <<< "$STAGED"
 
+# mac.upgrade.sh: the order of its brew steps (dotfiles-v26x, dotfiles-is93m5).
+if grep -qxE 'mac\.upgrade\.sh|tests/test-mac-upgrade-brew-order\.sh' <<< "$STAGED" &&
+   ! bash "$ROOT/tests/test-mac-upgrade-brew-order.sh"; then
+  echo "pre-commit: FAIL — tests/test-mac-upgrade-brew-order.sh is red" >&2
+  FAILED=1
+fi
+
 if [ "$FAILED" -ne 0 ]; then
   cat >&2 <<'EOF'
 
-pre-commit: BLOCKED. A staged shell script does not parse. The failing file is
-named above.
+pre-commit: BLOCKED. A staged shell script does not parse, or its suite is red.
+The failing file is named above.
 
 Fix it and commit again. Do NOT reach for --no-verify.
 EOF
