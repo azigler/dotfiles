@@ -475,7 +475,7 @@ PY
             for pkg in jq bubblewrap nginx fail2ban tmux; do
                 [ -f "$work/state/pkg-$pkg" ] || exit 1
             done
-            for cli in bd dolt pinki br restic; do
+            for cli in bd dolt duckdb pinki br restic; do
                 [ -x "$HOME/.local/bin/$cli" ] || exit 1
             done
             expect grep -Fxq America/Los_Angeles "$work/state/timezone"

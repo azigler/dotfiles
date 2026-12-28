@@ -292,7 +292,7 @@ check_vendor_revision() {
 check_test_machine_pins() {
     awk -F '\t' '
         BEGIN {
-            count = split("go node bun ruff restic br br-legacy uv biome bd dolt agentgateway pinki gitleaks", names, " ")
+            count = split("go node bun ruff restic br br-legacy uv biome bd dolt duckdb agentgateway pinki gitleaks", names, " ")
             for (i = 1; i <= count; i++) check[names[i]] = 1
         }
         NR == FNR {

@@ -341,7 +341,7 @@ for config in bash biome bun cargo claude codex copilot cursor direnv editorconf
 done
 
 run 'Rust toolchain' install_rust
-for tool in node go bun uv biome ruff claude cursor agentgateway agctl goose gitleaks golangci-lint restic bd dolt br bv pinki; do
+for tool in node go bun uv biome ruff claude cursor agentgateway agctl goose gitleaks golangci-lint restic bd dolt duckdb br bv pinki; do
     run "install $tool" install_tool "$tool"
 done
 run 'install npm tools' install_npm_tools
