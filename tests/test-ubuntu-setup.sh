@@ -234,7 +234,8 @@ PY
                 grep -Fq "agentgateway-linux-$ARCH" "$work/trace"
             ;;
         hostname)
-            grep -Fq 'apt-get update' "$work/trace" &&
+            grep -Eq '^sudo -n apt-get .+ update$' "$work/trace" &&
+                [ -f "$work/state/pkg-jq" ] &&
                 ! grep -Fq 'hostnamectl set-hostname' "$work/trace"
             ;;
         cli)
@@ -298,7 +299,8 @@ ORDER
             cmp "$work/expected" "$work/order"
             ;;
         manual)
-            awk '/^Manual steps in order$/ { active=1 }
+            awk 'BEGIN { count=0 }
+                /^Manual steps in order$/ { active=1 }
                 active && /^[0-9]+\./ { if ($1 != count ".") invalid=1; count++ }
                 END { exit !(count == 10 && !invalid) }' "$work/out" &&
                 grep -Fxq 'Setup missing: br router (complete step 2)' "$work/out"
