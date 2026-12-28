@@ -21,7 +21,12 @@
 # this machine exactly (deliberate removal); review that diff before committing.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd $SCRIPT_DIR
+cd "$SCRIPT_DIR" || exit 1
+
+# The fresh Ubuntu setup uses the same vendor entry point with pinned inputs.
+if [ "${2:-}" = --provision ]; then
+    exec bash "$SCRIPT_DIR/tools/ubuntu-setup-tools.sh" "$1"
+fi
 
 PRUNE_EXTENSIONS=${PRUNE_EXTENSIONS:-0}
 ARGS=()

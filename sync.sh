@@ -3,7 +3,7 @@
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || realpath "${BASH_SOURCE[0]}" 2>/dev/null || echo "$(pwd)/${BASH_SOURCE[0]}")")" && pwd)"
 BACKUP_DIR="$SCRIPT_DIR/.backup/$(date +%Y%m%d%H%M%S)"
 SYNC_FAILURES=0
-cd $SCRIPT_DIR
+cd "$SCRIPT_DIR" || exit 1
 
 # THE AGENT TIER IS NOT IN THIS REPO. This is the public tier — program
 # configuration. The agent tier (instruction file, skills, hooks, schedulers)
@@ -100,16 +100,19 @@ sync_privileged_source() {
         SYNC_FAILURES=$((SYNC_FAILURES + 1))
         return
     fi
+    if [ -L "$sync_to" ] && [ "$(readlink "$sync_to")" = "$sync_from" ]; then
+        return 0
+    fi
     if ! sudo -n true 2>/dev/null; then
         echo "⚠️  No passwordless sudo — skipping $sync_to. Run by hand: sudo ln -sfn $sync_from $sync_to"
         return
     fi
     echo "🔒 Synchronizing $sync_from to $sync_to (sudo)..."
-    if ! sudo mkdir -p "$(dirname "$sync_to")"; then
+    if ! sudo -n mkdir -p "$(dirname "$sync_to")"; then
         echo "⚠️  Error: sudo mkdir -p $(dirname "$sync_to") failed — skipping $sync_to"
         return
     fi
-    if ! sudo ln -sfn "$sync_from" "$sync_to"; then
+    if ! sudo -n ln -sfn "$sync_from" "$sync_to"; then
         echo "⚠️  Error: failed to create symlink to $sync_to — skipping"
         return
     fi
@@ -290,7 +293,9 @@ sync() {
             # to ~/.gitconfig.local (included by the tracked .gitconfig) so the
             # tracked file stays portable.
             _gpg="$(command -v gpg)"
-            [[ -n "$_gpg" ]] && git config --file "$HOME/.gitconfig.local" gpg.program "$_gpg"
+            if [ -n "$_gpg" ] && [ "$(git config --file "$HOME/.gitconfig.local" --get gpg.program)" != "$_gpg" ]; then
+                git config --file "$HOME/.gitconfig.local" gpg.program "$_gpg" || exit 1
+            fi
             unset _gpg
             ;;
         "git")
