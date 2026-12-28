@@ -62,6 +62,8 @@ case "$tool" in
     cloud-init)
         [ "$*" = 'status --wait' ]
         touch "$state/cloud-ready"
+        # A cloud image often ends "degraded": done, with status 2.
+        exit 2
         ;;
     sleep) : ;;
     apt-cache) [ "$1" = policy ]; printf '  Candidate: fixture\n' ;;
@@ -486,6 +488,7 @@ PY
             expect test -f "$work/state/tailscaled.service"
             ;;
         boot)
+            expect grep -Fxq '  cloud-init ended with status 2, going on' "$work/out"
             expect grep -Fxq 'timeout 600 cloud-init status --wait' "$work/trace"
             expect test "$(grep -c '^sudo -n apt-get .*DPkg::Lock::Timeout=600 .* update$' "$work/trace")" = 2
             expect test "$(grep -c '^sudo -n env .*apt-get .*DPkg::Lock::Timeout=600 .* install -y ' "$work/trace")" = 2

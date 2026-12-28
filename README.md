@@ -162,7 +162,7 @@ same clone.
 ```bash
 (
     set -e
-    if command -v cloud-init >/dev/null; then timeout 600 cloud-init status --wait </dev/null; fi
+    if command -v cloud-init >/dev/null; then timeout 600 cloud-init status --wait </dev/null || true; fi
     for attempt in 1 2 3; do
         if sudo -n apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update </dev/null; then break; fi
         if [ "$attempt" = 3 ]; then exit 1; fi

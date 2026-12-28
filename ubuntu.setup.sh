@@ -78,8 +78,12 @@ require_fresh_start_or_resume() {
 }
 
 wait_for_cloud_init() {
+    # Status 2 means "done, with a complaint", which is common on cloud images.
+    # A complaint of the first boot does not stop setup: each later step tests its own result.
+    local rc=0
     if command -v cloud-init > /dev/null; then
-        timeout 600 cloud-init status --wait </dev/null
+        timeout 600 cloud-init status --wait </dev/null || rc=$?
+        if [ "$rc" != 0 ]; then printf '  cloud-init ended with status %s, going on\n' "$rc"; fi
     fi
 }
 
