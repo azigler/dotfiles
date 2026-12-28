@@ -27,6 +27,7 @@ fixture() (
     export HOME="$FIXTURE/home" USER=fixture XDG_CACHE_HOME="$FIXTURE/cache"
     local work=$FIXTURE codename
     export XDG_STATE_HOME="$work/local-state"
+    unset SETUP_TEST_MACHINE
     case "$RELEASE" in
         24.04) codename=noble ;;
         25.10) codename=questing ;;
@@ -83,7 +84,13 @@ case "$tool" in
     timedatectl) cat "$state/timezone" ;;
     getent) cat "$state/passwd" ;;
     systemctl)
-        if [ "$1" = show ]; then printf 'no\n'; else [ -f "$state/${*: -1}" ]; fi
+        if [ "$1" = show ]; then
+            printf 'no\n'
+        elif [ "${*: -1}" = user-manager-revive.timer ]; then
+            [ "$(cat "$state/revive-$1")" = 1 ]
+        else
+            [ -f "$state/${*: -1}" ]
+        fi
         ;;
     sudo)
         if [ "$1" != -n ]; then printf 'sudo fixture: missing -n\n' >&2; exit 94; fi
@@ -150,8 +157,31 @@ case "$tool" in
             timedatectl) printf '%s\n' "$3" > "$state/timezone" ;;
             loginctl) printf 'yes\n' > "$state/linger" ;;
             chsh) printf 'fixture:x:1000:1000::%s:/usr/bin/zsh\n' "$HOME" > "$state/passwd" ;;
-            systemctl) touch "$state/${*: -1}" ;;
-            install|tee|mkdir|ln)
+            systemctl)
+                if [ "${*: -1}" = user-manager-revive.timer ]; then
+                    case "$2:$3" in
+                        enable:--now) value=1 ;;
+                        disable:--now) value=0 ;;
+                        *) exit 95 ;;
+                    esac
+                    printf '%s\n' "$value" > "$state/revive-is-enabled"
+                    printf '%s\n' "$value" > "$state/revive-is-active"
+                else
+                    touch "$state/${*: -1}"
+                fi
+                ;;
+            install)
+                if [ "${*: -1}" = "$FIXTURE/etc/estate-test-machine" ]; then
+                    [ "$1 $2 $3 $4 $5 $6 $7" = 'install -o root -g root -m 644' ]
+                    [ ! -e "$XDG_STATE_HOME/dotfiles/ubuntu-setup/started" ]
+                    shift 5
+                else
+                    shift
+                fi
+                [[ ${*: -1} == "$FIXTURE/etc/"* || ${*: -1} == "$FIXTURE/libexec/"* ]]
+                exec /usr/bin/install "$@"
+                ;;
+            tee|mkdir|ln)
                 [[ ${*: -1} == "$FIXTURE/etc/"* || ${*: -1} == "$FIXTURE/libexec/"* ]]
                 exec "/usr/bin/$1" "${@:2}"
                 ;;
@@ -225,6 +255,8 @@ STUB
     printf 'UTC\n' > "$work/state/timezone"
     printf 'no\n' > "$work/state/linger"
     printf 'fixture:x:1000:1000::%s:/usr/bin/bash\n' "$HOME" > "$work/state/passwd"
+    printf '0\n' > "$work/state/revive-is-enabled"
+    printf '0\n' > "$work/state/revive-is-active"
 
     if [ "$CASE_NAME" != manual ]; then
         mkdir -p "$HOME/.agents/agents/"{bin,lib}
@@ -306,11 +338,34 @@ with (work / "repo/ubuntu.setup.tsv").open("w") as result:
 PY
 
     local marker="$XDG_STATE_HOME/dotfiles/ubuntu-setup/started"
+    local test_file="$work/etc/estate-test-machine" test_name=fixture-28
     case "$CASE_NAME" in
-        regular|tailscale-list|vim-plug|antigen|newer)
+        regular|tailscale-list|vim-plug|antigen|newer|test-real)
             mkdir -p "${marker%/*}"
             touch "$marker"
             ;;
+    esac
+    case "$CASE_NAME" in
+        test-marked|test-enabled|test-active|test-different)
+            if [ "$CASE_NAME" = test-active ]; then test_name=x; fi
+            printf '%s\n' "$test_name" > "$test_file"
+            ;;
+        test-bad-file) printf '%s\n\n' "$test_name" > "$test_file" ;;
+        test-nul-file) printf '%s\0\n' "$test_name" > "$test_file" ;;
+    esac
+    case "$CASE_NAME" in
+        test-enabled) printf '1\n' > "$work/state/revive-is-enabled" ;;
+        test-active)
+            printf '1\n' > "$work/state/revive-is-active"
+            export SETUP_TEST_MACHINE=$test_name
+            ;;
+        test-create|test-real) export SETUP_TEST_MACHINE=$test_name ;;
+        test-different) export SETUP_TEST_MACHINE=other-fixture ;;
+        test-empty) export SETUP_TEST_MACHINE= ;;
+        test-label) export SETUP_TEST_MACHINE=fixture.example ;;
+        test-dash) export SETUP_TEST_MACHINE=-fixture ;;
+        test-reserved) export SETUP_TEST_MACHINE=ZiG-CoMpUtEr ;;
+        test-long) export SETUP_TEST_MACHINE=0123456789012345678901234567890123456789012345678901234567890123 ;;
     esac
     case "$CASE_NAME" in
         live|regular|newer)
@@ -344,7 +399,7 @@ PY
             mkdir -p "${plugin%/*}"
             printf 'local plugin\n' > "$plugin"
             ;;
-        tier)
+        tier|test-marked|test-enabled|test-active|test-create)
             scheduler="$HOME/.agents/agents/scheduler"
             mkdir -p "$scheduler" "$work/etc/systemd/journald.conf.d"
             for file in 99-zig-caps.journald.conf user-manager-revive.sh user-manager-revive.service user-manager-revive.timer; do
@@ -378,8 +433,33 @@ PY
     fi
     local status=0
     printf 'fixture stdin\n' > "$work/stdin"
-    (cd "$work/repo" && bash ./ubuntu.setup.sh) < "$work/stdin" > "$work/out" 2>&1 || status=$?
+    (
+        if [ "$CASE_NAME" = test-create ]; then umask 077; fi
+        cd "$work/repo" && bash ./ubuntu.setup.sh
+    ) < "$work/stdin" > "$work/out" 2>&1 || status=$?
     case "$CASE_NAME" in
+        test-different|test-real|test-empty|test-label|test-dash|test-reserved|test-long|test-bad-file|test-nul-file)
+            case "$CASE_NAME" in
+                test-different) expect grep -Fxq "SETUP_TEST_MACHINE differs from $test_file" "$work/out" ;;
+                test-real) expect grep -Fxq 'Refusing to mark a machine with an existing setup start as a test machine' "$work/out" ;;
+                test-bad-file|test-nul-file) expect grep -Fxq "Invalid test machine name in $test_file" "$work/out" ;;
+                *) expect grep -Fxq 'Invalid SETUP_TEST_MACHINE name (use a hostname label other than zig-computer)' "$work/out" ;;
+            esac
+            expect test "$status" = 1
+            expect test ! -e "$XDG_CACHE_HOME"
+            expect test ! -e "$HOME/.local/bin"
+            if [ "$CASE_NAME" = test-real ]; then
+                expect test -f "$marker"
+            else
+                expect test ! -e "${marker%/*}"
+            fi
+            case "$CASE_NAME" in
+                test-different) printf '%s\n' "$test_name" | expect cmp - "$test_file" ;;
+                test-bad-file) printf '%s\n\n' "$test_name" | expect cmp - "$test_file" ;;
+                test-nul-file) printf '%s\0\n' "$test_name" | expect cmp - "$test_file" ;;
+                *) expect test ! -e "$test_file" ;;
+            esac
+            exit ;;
         live|worktree)
             expect test ! -e "$marker"
             expect test ! -e "$XDG_CACHE_HOME"
@@ -489,14 +569,53 @@ PY
             expect test "$(grep -c '^sudo -n apt-get .*DPkg::Lock::Timeout=600 .* update$' "$work/trace")" = 2
             expect test "$(grep -c '^sudo -n env .*apt-get .*DPkg::Lock::Timeout=600 .* install -y ' "$work/trace")" = 2
             ;;
-        tier)
+        tier|test-marked|test-enabled|test-active|test-create)
             expect cmp "$scheduler/user-manager-revive.sh" "$work/libexec/user-manager-revive"
             expect test -x "$work/libexec/user-manager-revive"
             for unit in user-manager-revive.service user-manager-revive.timer; do
                 expect cmp "$scheduler/$unit" "$work/etc/systemd/system/$unit"
             done
             expect grep -Fxq 'sudo -n systemctl daemon-reload' "$work/trace"
+            if [ "$CASE_NAME" != tier ]; then
+                expect grep -Fxq "sudo -n hostnamectl set-hostname $test_name" "$work/trace"
+                expect grep -Fxq "$test_name" "$work/state/hostname"
+                local banner="Test machine: $test_name (setup keeps user-manager-revive.timer off)"
+                expect test "$(head -n 1 "$work/out")" = "$banner"
+                expect test "$(grep -Fxc "$banner" "$work/out")" = 1
+                if grep -Fx 'sudo -n systemctl enable --now user-manager-revive.timer' "$work/trace"; then
+                    printf 'Test setup enabled the revive timer\n' >&2
+                    exit 1
+                fi
+                expect grep -Fxq 0 "$work/state/revive-is-enabled"
+                expect grep -Fxq 0 "$work/state/revive-is-active"
+                if [ "$CASE_NAME" = test-enabled ] || [ "$CASE_NAME" = test-active ]; then
+                    expect grep -Fxq 'sudo -n systemctl disable --now user-manager-revive.timer' "$work/trace"
+                fi
+                if [ "$CASE_NAME" = test-create ]; then
+                    printf '%s\n' "$test_name" | expect cmp - "$test_file"
+                    expect test "$(stat -c %a "$test_file")" = 644
+                    expect grep -Fxq "sudo -n install -o root -g root -m 644 /dev/stdin $test_file" "$work/trace"
+                    unset SETUP_TEST_MACHINE
+                    printf 'old\n' > "$work/state/hostname"
+                    : > "$work/trace"
+                    if ! (cd "$work/repo" && bash ./ubuntu.setup.sh) > "$work/again" 2>&1; then
+                        cat "$work/again" >&2
+                        exit 1
+                    fi
+                    expect test "$(head -n 1 "$work/again")" = "$banner"
+                    expect grep -Fxq "sudo -n hostnamectl set-hostname $test_name" "$work/trace"
+                    expect grep -Fxq 0 "$work/state/revive-is-enabled"
+                    expect grep -Fxq 0 "$work/state/revive-is-active"
+                    if grep -F " $test_file" "$work/trace"; then exit 1; fi
+                fi
+                exit
+            fi
+            expect test "$(head -n 1 "$work/out")" = '==> platform'
+            expect grep -Fxq 'sudo -n hostnamectl set-hostname zig-computer' "$work/trace"
+            expect test ! -e "$test_file"
             expect grep -Fxq 'sudo -n systemctl enable --now user-manager-revive.timer' "$work/trace"
+            expect grep -Fxq 1 "$work/state/revive-is-enabled"
+            expect grep -Fxq 1 "$work/state/revive-is-active"
             if grep -F 'sudo -n systemctl restart systemd-journald' "$work/trace"; then exit 1; fi
             printf 'changed journal fixture\n' > "$scheduler/99-zig-caps.journald.conf"
             (cd "$work/repo" && bash ./ubuntu.setup.sh) > "$work/again" 2>&1
@@ -581,7 +700,9 @@ else
     check unsupported-release amd64 24.04
     check unsupported-arch riscv64
     for case_name in hostname cli zsh gateway packages nix again failure checksum profile order manual \
-        live worktree regular tailscale-list vim-plug antigen tier newer apt-resume tailscale-resume boot clone no-sudo-n curl-limits rust; do
+        live worktree regular tailscale-list vim-plug antigen tier newer apt-resume tailscale-resume boot clone no-sudo-n curl-limits rust \
+        test-marked test-enabled test-active test-create test-different test-real test-empty test-label test-dash test-reserved test-long \
+        test-bad-file test-nul-file; do
         check "$case_name"
     done
 fi

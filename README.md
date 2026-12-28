@@ -158,6 +158,11 @@ first to authorize the setup commands. The script prints the logins in order.
 After you bootstrap the agent tier, run `bash ./ubuntu.setup.sh` again from the
 same clone.
 
+On a fresh test machine, set `name` to a hostname label other than `zig-computer`
+and run `SETUP_TEST_MACHINE="$name" bash ./ubuntu.setup.sh`.
+Setup saves the name in `/etc/estate-test-machine` for later runs and keeps
+`user-manager-revive.timer` disabled and stopped on that machine.
+
 <!-- ubuntu-server-bootstrap -->
 ```bash
 (

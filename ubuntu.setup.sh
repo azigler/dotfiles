@@ -25,6 +25,7 @@ cd "$root"
 bin="$HOME/.local/bin"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/ubuntu-setup"
 state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/ubuntu-setup"
+test_machine_file=/etc/estate-test-machine
 export PATH="$bin:$HOME/.cargo/bin:$PATH"
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
 
@@ -75,6 +76,41 @@ require_fresh_start_or_resume() {
             return 1
         fi
     done
+}
+
+valid_test_machine_name() {
+    local LC_ALL=C
+    [[ "$1" =~ ^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ && "${1,,}" != zig-computer ]]
+}
+
+read_test_machine() {
+    local saved_name=
+    test_machine=
+    record_test_machine=0
+    if [ "${SETUP_TEST_MACHINE+x}" ] && ! valid_test_machine_name "$SETUP_TEST_MACHINE"; then
+        printf 'Invalid SETUP_TEST_MACHINE name (use a hostname label other than zig-computer)\n' >&2
+        return 1
+    fi
+    if [ -e "$test_machine_file" ] || [ -L "$test_machine_file" ]; then
+        # Read through the end of the file. A NUL or an extra line is invalid.
+        if [ ! -f "$test_machine_file" ] || IFS= read -r -d '' saved_name < "$test_machine_file" ||
+            ! valid_test_machine_name "${saved_name%$'\n'}"; then
+            printf 'Invalid test machine name in %s\n' "$test_machine_file" >&2
+            return 1
+        fi
+        test_machine=${saved_name%$'\n'}
+        if [ "${SETUP_TEST_MACHINE+x}" ] && [ "$SETUP_TEST_MACHINE" != "$test_machine" ]; then
+            printf 'SETUP_TEST_MACHINE differs from %s\n' "$test_machine_file" >&2
+            return 1
+        fi
+    elif [ "${SETUP_TEST_MACHINE+x}" ]; then
+        if [ -f "$state/started" ]; then
+            printf 'Refusing to mark a machine with an existing setup start as a test machine\n' >&2
+            return 1
+        fi
+        test_machine=$SETUP_TEST_MACHINE
+        record_test_machine=1
+    fi
 }
 
 wait_for_cloud_init() {
@@ -214,12 +250,13 @@ install_tailscale() {
 
 configure_host() {
     local user account host zone linger
+    local target_host=${test_machine:-zig-computer}
     user=$(id -un)
     host=$(hostname -s)
     zone=$(timedatectl show --property=Timezone --value)
     linger=$(loginctl show-user "$user" --property=Linger --value) || linger=
-    if [ "$host" != zig-computer ]; then
-        sudo -n hostnamectl set-hostname zig-computer
+    if [ "$host" != "$target_host" ]; then
+        sudo -n hostnamectl set-hostname "$target_host"
     fi
     if [ "$zone" != America/Los_Angeles ]; then
         sudo -n timedatectl set-timezone America/Los_Angeles
@@ -300,11 +337,22 @@ install_tier_system_files() {
         if [ "$reload" = 1 ] || [ "$(systemctl show --property=NeedDaemonReload --value user-manager-revive.timer)" = yes ]; then
             sudo -n systemctl daemon-reload
         fi
-        if ! systemctl is-enabled --quiet user-manager-revive.timer || ! systemctl is-active --quiet user-manager-revive.timer; then
+        if [ -n "$test_machine" ]; then
+            if systemctl is-enabled --quiet user-manager-revive.timer || systemctl is-active --quiet user-manager-revive.timer; then
+                sudo -n systemctl disable --now user-manager-revive.timer
+            fi
+        elif ! systemctl is-enabled --quiet user-manager-revive.timer || ! systemctl is-active --quiet user-manager-revive.timer; then
             sudo -n systemctl enable --now user-manager-revive.timer
         fi
     fi
 }
+
+step='test machine check'
+read_test_machine
+announced_test_machine=$test_machine
+if [ -n "$test_machine" ]; then
+    printf 'Test machine: %s (setup keeps user-manager-revive.timer off)\n' "$test_machine"
+fi
 
 run 'platform' platform
 run 'full clone check' require_full_clone
@@ -315,8 +363,18 @@ run 'setup state directory' mkdir -p "$state"
 # Hold the lock in this shell until all steps complete.
 exec 9< "$state"
 run 'setup lock' flock -n 9
+step='test machine check'
+read_test_machine
+if [ "$test_machine" != "$announced_test_machine" ]; then
+    printf 'Test machine setting changed during setup startup\n' >&2
+    exit 1
+fi
 if [ ! -f "$state/started" ]; then
     run 'fresh start check' require_fresh_start_or_resume
+    if [ "$record_test_machine" = 1 ]; then
+        step='record test machine'
+        printf '%s\n' "$test_machine" | sudo -n install -o root -g root -m 644 /dev/stdin "$test_machine_file"
+    fi
     run 'record setup start' touch "$state/started"
 fi
 run 'setup directories' mkdir -p "$bin" "$cache"
