@@ -151,6 +151,30 @@ The install is complete without an agent tier. To add one later, see [Two tiers]
 AGENTS_REPO=owner/repo ./bootstrap-agents.sh
 ```
 
+### Set up an empty Ubuntu server
+
+Use a full clone on Ubuntu 26.04 or 25.10, on amd64 or arm64. Run `sudo -v`
+first to authorize the setup commands. The script prints the logins in order.
+After you bootstrap the agent tier, run `bash ./ubuntu.setup.sh` again from the
+same clone.
+
+<!-- ubuntu-server-bootstrap -->
+```bash
+(
+    set -e
+    if command -v cloud-init >/dev/null; then timeout 600 cloud-init status --wait </dev/null; fi
+    for attempt in 1 2 3; do
+        if sudo -n apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update </dev/null; then break; fi
+        if [ "$attempt" = 3 ]; then exit 1; fi
+        sleep 30
+    done
+    sudo -n env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -o DPkg::Lock::Timeout=600 -o DPkg::Options::=--force-confold install -y git ca-certificates </dev/null
+    git clone https://github.com/azigler/dotfiles
+    cd dotfiles
+    bash ./ubuntu.setup.sh
+)
+```
+
 ### Add or remove dotfiles
 
 Edit the `sync.sh` case statement to add or remove synchronized dotfiles. The statement iterates over all folders in this repository. Make sure each entry has a matching folder. For example, to synchronize `$SCRIPT_DIR/new_dotfile_folder/new_dotfile` to `$HOME/.new_dotfile`:

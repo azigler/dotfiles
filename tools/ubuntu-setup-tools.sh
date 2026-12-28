@@ -25,7 +25,9 @@ fetch_pin() {
     archive="$cache/$digest/${url##*/}"
     mkdir -p "${archive%/*}"
     if ! [ -f "$archive" ] || ! printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --status; then
-        curl -fsSL --proto '=https' --proto-redir '=https' -o "$archive" "$url"
+        curl -fsSL --proto '=https' --proto-redir '=https' \
+            --connect-timeout 15 --speed-limit 1024 --speed-time 30 \
+            --max-time 600 --retry 3 --retry-max-time 600 -o "$archive" "$url"
     fi
     if ! printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --status; then
         printf '%s SHA256 mismatch for %s\n' "$name" "$url" >&2
@@ -36,10 +38,59 @@ fetch_pin() {
 link_bin() {
     local source=$1 dest="$HOME/.local/bin/$2"
     [ -x "$source" ] || { printf 'Missing executable %s\n' "$source" >&2; return 1; }
-    if [ -L "$dest" ] && [ "$(readlink "$dest")" = "$source" ]; then
-        return
+    if [ -L "$dest" ]; then
+        if [ "$(readlink "$dest")" = "$source" ]; then return 0; fi
+        ln -sfnT "$source" "$dest"
+    elif [ -e "$dest" ]; then
+        printf 'Refusing to replace %s with a symlink\n' "$dest" >&2
+        return 1
+    else
+        ln -sT "$source" "$dest"
     fi
-    ln -sfnT "$source" "$dest"
+}
+
+find_newer_tool() {
+    local tool=$1 pin=${2#v} alternate=${3:-} candidate output actual flag=--version
+    local version_pattern='(^|[^[:alnum:].])v?([0-9]+\.[0-9]+(\.[0-9]+)?(-[[:alnum:].-]+)?)'
+    case "$tool" in
+        go) flag=version; version_pattern='go([0-9]+\.[0-9]+(\.[0-9]+)?)' ;;
+        restic) flag=version ;;
+    esac
+    for candidate in "$(type -P "$tool" || :)" "$alternate"; do
+        [ -x "$candidate" ] || continue
+        output=$("$candidate" "$flag" 2>&1) || continue
+        [[ "$output" =~ $version_pattern ]] || continue
+        if [ "$tool" = go ]; then actual=${BASH_REMATCH[1]}; else actual=${BASH_REMATCH[2]}; fi
+        if [ "$tool" = cursor-agent ]; then
+            # Cursor appends a commit hash, which has no version ordering.
+            actual=${actual%%-*}
+            pin=${pin%%-*}
+        fi
+        # Debian sorts ~ before a release. Semver prereleases sort that way too.
+        if dpkg --compare-versions "${actual/-/\~}" gt "${pin/-/\~}"; then
+            newer_path=$candidate newer_version=$actual
+            return 0
+        fi
+    done
+    return 1
+}
+
+require_owned_file() {
+    local file=$1 stamp=$2 sum
+    if [ ! -e "$file" ] && [ ! -L "$file" ]; then return 0; fi
+    if [ -f "$file" ] && [ ! -L "$file" ] && [ -f "$stamp" ]; then
+        sum=$(sha256sum "$file") || return
+        if [ "$sum" = "$(cat "$stamp")" ]; then return 0; fi
+    fi
+    printf 'Refusing to replace %s (setup did not write these contents)\n' "$file" >&2
+    return 1
+}
+
+record_owned_file() {
+    local file=$1 stamp=$2 sum
+    sum=$(sha256sum "$file")
+    mkdir -p "${stamp%/*}"
+    printf '%s\n' "$sum" > "$stamp"
 }
 
 artifact_ready() {
@@ -52,12 +103,24 @@ artifact_ready() {
 
 install_tool() {
     local archive
-    local dest staging prefix member source rust_version
+    local dest staging prefix member source rust_version main newer_path newer_version
     local -a members
     load_pin "$1"
     printf '  %s %s\n' "$name" "$version"
     dest="$HOME/.local/opt/$name/$version"
     read -r -a members <<< "$targets"
+    main=${members[0]##*/}
+    if find_newer_tool "$main" "$version"; then
+        printf '  Keeping %s %s at %s (pin %s)\n' "$main" "$newer_version" "$newer_path" "$version"
+        # Expose sibling commands from the same installation when available.
+        for member in "${members[@]:1}"; do
+            source="${newer_path%/*}/${member##*/}"
+            if [ -x "$source" ] && [ "$source" != "$HOME/.local/bin/${member##*/}" ]; then
+                link_bin "$source" "${member##*/}"
+            fi
+        done
+        return 0
+    fi
     prefix=
     case "$method" in
         cargo) prefix=bin/ ;;
@@ -124,7 +187,7 @@ install_tool() {
 }
 
 install_npm_tools() {
-    local lock="$root/tools/ubuntu-setup-npm-lock.json" sum dest app archive
+    local lock="$root/tools/ubuntu-setup-npm-lock.json" sum dest app archive newer_path newer_version
     local -a apps=(gemini codex copilot vercel)
     sum=$(sha256sum "$lock")
     dest="$HOME/.local/opt/ubuntu-npm/${sum%% *}"
@@ -146,11 +209,26 @@ install_npm_tools() {
         done
         run 'stage npm package lock' install -m 644 "$lock" "$dest/package-lock.json"
         jq '{private: true, dependencies: .packages[""].dependencies}' "$lock" > "$dest/package.json"
-        run 'install npm tools from lock' "$HOME/.local/bin/npm" ci --prefix "$dest" --ignore-scripts --no-audit --no-fund
+        run 'install npm tools from lock' npm ci --prefix "$dest" --ignore-scripts --no-audit --no-fund
     fi
-    for app in "${apps[@]}" vc; do
-        link_bin "$dest/node_modules/.bin/$app" "$app"
+    local vercel="$dest/node_modules/.bin/vercel"
+    for app in "${apps[@]}"; do
+        load_pin "$app"
+        if find_newer_tool "$app" "$version" "$HOME/.bun/bin/$app"; then
+            printf '  Keeping %s %s at %s (pin %s)\n' "$app" "$newer_version" "$newer_path" "$version"
+            if [ "$newer_path" != "$HOME/.local/bin/$app" ]; then
+                link_bin "$newer_path" "$app"
+            fi
+            if [ "$app" = vercel ]; then vercel=$newer_path; fi
+        else
+            link_bin "$dest/node_modules/.bin/$app" "$app"
+        fi
     done
+    if [ "$vercel" = "$dest/node_modules/.bin/vercel" ]; then
+        link_bin "$dest/node_modules/.bin/vc" vc
+    else
+        link_bin "$vercel" vc
+    fi
     if [ ! -f "$dest/.installed" ]; then
         touch "$dest/.installed"
     fi
@@ -162,38 +240,53 @@ pin_version() {
 
 vendor_pin() {
     local archive
-    local dest stamp
+    local dest stamp owner
     load_pin "$1"
     dest="$root/$targets"
     stamp="$cache/vendor/$digest"
+    owner="$state/vendor/$name.sha256"
     case "$method" in
         vendor-file)
             if [ -f "$dest" ] && printf '%s  %s\n' "$digest" "$dest" | sha256sum --check --status; then return; fi
+            require_owned_file "$dest" "$owner"
             fetch_pin
             install -D -m 644 "$archive" "$dest"
+            record_owned_file "$dest" "$owner"
             ;;
-        vendor-tree|vendor-antigen)
+        vendor-antigen)
+            if [ -e "$dest/.git" ]; then
+                check_vendor_revision "$dest"
+                return
+            fi
+            fetch_pin
+            if tar -xOf "$archive" --wildcards '*/bin/antigen.zsh' | cmp -s - "$dest/antigen.zsh"; then return; fi
+            require_owned_file "$dest/antigen.zsh" "$owner"
+            mkdir -p "$dest"
+            tar -xf "$archive" --no-same-owner --strip-components=2 --wildcards -C "$dest" '*/bin/antigen.zsh'
+            record_owned_file "$dest/antigen.zsh" "$owner"
+            ;;
+        vendor-tree)
             if [ -d "$dest" ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$dest" ]; then return; fi
             if [ -e "$dest/.git" ]; then
-                # Keep an existing checkout in place. Refuse to unpack over it.
-                [ "$(git -C "$dest" rev-parse HEAD)" = "$version" ] || {
-                    printf '%s has a different revision: %s\n' "$name" "$dest" >&2
-                    return 1
-                }
-                return 0
+                check_vendor_revision "$dest"
+                return
             fi
             fetch_pin
             mkdir -p "$dest"
-            if [ "$method" = vendor-antigen ]; then
-                tar -xf "$archive" --no-same-owner --strip-components=2 --wildcards -C "$dest" '*/bin/antigen.zsh'
-            else
-                tar -xf "$archive" --no-same-owner --strip-components=1 -C "$dest"
-            fi
+            tar -xf "$archive" --no-same-owner --strip-components=1 -C "$dest"
             mkdir -p "${stamp%/*}"
             printf '%s\n' "$dest" > "$stamp"
             ;;
         *) return 1 ;;
     esac
+}
+
+check_vendor_revision() {
+    # Keep an existing checkout in place. Refuse to unpack over it.
+    if [ "$(git -C "$1" rev-parse HEAD)" != "$version" ]; then
+        printf '%s has a different revision: %s\n' "$name" "$1" >&2
+        return 1
+    fi
 }
 
 check_test_machine_pins() {
@@ -233,13 +326,14 @@ check_test_machine_pins() {
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     set -euo pipefail
-    root=$(cd "$(dirname "$0")/.." && pwd)
+    root=$(cd "$(dirname "$0")/.." && pwd -P)
     if [ "${1:-}" = --check-test-machines ]; then
         [ "$#" -eq 2 ]
         check_test_machine_pins "$2"
         exit
     fi
     cache="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/ubuntu-setup"
+    state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/ubuntu-setup"
     arch=$(dpkg --print-architecture)
     case "${1:-}" in
         zsh) set -- ohmyzsh antigen ;;

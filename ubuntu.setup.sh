@@ -18,12 +18,13 @@ run() {
     "$@"
 }
 
-root=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$(dirname "$0")" && pwd -P)
 cd "$root"
 # shellcheck source=tools/ubuntu-setup-tools.sh
 . "$root/tools/ubuntu-setup-tools.sh"
 bin="$HOME/.local/bin"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles/ubuntu-setup"
+state="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/ubuntu-setup"
 export PATH="$bin:$HOME/.cargo/bin:$PATH"
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
 
@@ -47,6 +48,41 @@ platform() {
     printf '  Ubuntu %s, %s\n' "$VERSION_ID" "$arch"
 }
 
+require_full_clone() {
+    local git_dirs
+    git_dirs=$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR \
+        git rev-parse --path-format=absolute --git-dir --git-common-dir) || return
+    if [ "${git_dirs%%$'\n'*}" != "${git_dirs#*$'\n'}" ]; then
+        printf 'Use a full clone for Ubuntu setup. This checkout is a linked Git worktree: %s\n' "$root" >&2
+        return 1
+    fi
+}
+
+require_fresh_start_or_resume() {
+    [ ! -f "$state/started" ] || return 0
+
+    # Signs of a configured login account. The hostname alone is not a sign.
+    local sign
+    for sign in "$bin/"{agentgateway,node,npm,npx,uv,claude,br} "$HOME/.nvm/nvm.sh"; do
+        if [ -e "$sign" ] || [ -L "$sign" ]; then
+            printf 'Ubuntu setup refuses a machine already in use: %s (setup has no started marker)\n' "$sign" >&2
+            return 1
+        fi
+    done
+    for sign in "$HOME/"{.zshrc,.tmux.conf}; do
+        if [ -L "$sign" ]; then
+            printf 'Ubuntu setup refuses a machine already in use: %s (setup has no started marker)\n' "$sign" >&2
+            return 1
+        fi
+    done
+}
+
+wait_for_cloud_init() {
+    if command -v cloud-init > /dev/null; then
+        timeout 600 cloud-init status --wait </dev/null
+    fi
+}
+
 install_shell_path() {
     # Existing Bash startup files source this file even before the next login.
     if [ ! -f "$bin/env" ]; then
@@ -60,7 +96,43 @@ PATH_ENV
 }
 
 apt_install() {
-    sudo -n env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -o DPkg::Options::=--force-confold install -y "$@" </dev/null
+    sudo -n env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get \
+        -o DPkg::Lock::Timeout=600 -o DPkg::Options::=--force-confold install -y "$@" </dev/null
+}
+
+recover_dpkg() {
+    local output rc deadline=$((SECONDS + 600))
+    while :; do
+        if output=$(LC_ALL=C sudo -n dpkg --configure -a --force-confold </dev/null 2>&1); then
+            if [ -n "$output" ]; then printf '%s\n' "$output"; fi
+            return 0
+        else
+            rc=$?
+        fi
+        printf '%s\n' "$output" >&2
+        case "$output" in
+            *'lock was locked by another process'*|*'unable to lock'*) ;;
+            *) return "$rc" ;;
+        esac
+        [ "$SECONDS" -lt "$deadline" ] || return "$rc"
+        sleep 5
+    done
+}
+
+apt_update() {
+    local attempt rc
+    for attempt in 1 2 3; do
+        if sudo -n apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update </dev/null; then
+            return 0
+        else
+            rc=$?
+        fi
+        if [ "$attempt" -lt 3 ]; then
+            printf 'APT update attempt %s failed, retrying in 30 seconds\n' "$attempt" >&2
+            sleep 30
+        fi
+    done
+    return "$rc"
 }
 
 install_packages() {
@@ -74,10 +146,18 @@ install_packages() {
             missing+=("$pkg")
         fi
     done
+    if [ "${#missing[@]}" -gt 0 ] ||
+        [ "$(dpkg-query -W -f='${Status}' tailscale 2>&1)" != 'install ok installed' ]; then
+        recover_dpkg
+    fi
     if [ "${#missing[@]}" -gt 0 ]; then
-        sudo -n apt-get -o APT::Update::Error-Mode=any update
+        apt_update
         pinned=()
         for pkg in "${missing[@]}"; do
+            # dpkg may have finished unpacked packages during recovery.
+            if [ "$(dpkg-query -W -f='${Status}' "$pkg" 2>&1)" = 'install ok installed' ]; then
+                continue
+            fi
             candidate=$(LC_ALL=C apt-cache policy "$pkg" | awk '$1 == "Candidate:" {print $2}')
             if [ -z "$candidate" ] || [ "$candidate" = '(none)' ]; then
                 printf 'No Ubuntu archive candidate for %s\n' "$pkg" >&2
@@ -85,7 +165,7 @@ install_packages() {
             fi
             pinned+=("$pkg=$candidate")
         done
-        apt_install "${pinned[@]}"
+        if [ "${#pinned[@]}" -gt 0 ]; then apt_install "${pinned[@]}"; fi
     fi
     for pkg in "${packages[@]}"; do
         [ "$(dpkg-query -W -f='${Status}' "$pkg")" = 'install ok installed' ] || {
@@ -96,22 +176,32 @@ install_packages() {
 }
 
 install_tailscale() {
-    local archive
+    local archive installed
     local repo="deb [signed-by=/etc/apt/keyrings/tailscale.gpg] https://pkgs.tailscale.com/stable/ubuntu $codename main"
+    local key=/etc/apt/keyrings/tailscale.gpg sources=/etc/apt/sources.list.d/tailscale.list
+    local sources_stamp="$state/tailscale.list.sha256" write_sources=0
+    if ! printf '%s\n' "$repo" | cmp -s - "$sources"; then
+        require_owned_file "$sources" "$sources_stamp"
+        write_sources=1
+    fi
     load_pin tailscale
     if [ "$(dpkg-query -W -f='${Status}' tailscale 2>&1)" != "install ok installed" ]; then
         fetch_pin
         apt_install "$archive"
     fi
     [ "$(dpkg-query -W -f='${Status}' tailscale)" = "install ok installed" ]
+    installed=$(dpkg-query -W -f='${Version}' tailscale)
+    if dpkg --compare-versions "$installed" gt "$version"; then
+        printf '  Keeping tailscale %s (pin %s)\n' "$installed" "$version"
+    fi
     load_pin tailscale-key
-    local key=/etc/apt/keyrings/tailscale.gpg sources=/etc/apt/sources.list.d/tailscale.list
     if ! [ -f "$key" ] || ! printf '%s  %s\n' "$digest" "$key" | sha256sum --check --status; then
         fetch_pin
         sudo -n install -D -m 644 "$archive" "$key"
     fi
-    if [ ! -f "$sources" ] || [ "$(cat "$sources")" != "$repo" ]; then
+    if [ "$write_sources" = 1 ]; then
         printf '%s\n' "$repo" | sudo -n tee "$sources" > /dev/null
+        record_owned_file "$sources" "$sources_stamp"
     fi
     if ! systemctl is-enabled --quiet tailscaled.service || ! systemctl is-active --quiet tailscaled.service; then
         sudo -n systemctl enable --now tailscaled.service
@@ -149,15 +239,19 @@ install_rust() {
         "$archive" -y --no-modify-path --default-toolchain "$toolchain" --profile default
     fi
     if ! "$HOME/.cargo/bin/rustup" run "$toolchain" rustc --version; then
-        "$HOME/.cargo/bin/rustup" toolchain install "$toolchain" --profile default
+        "$HOME/.cargo/bin/rustup" toolchain install "$toolchain" --profile default --no-self-update
         "$HOME/.cargo/bin/rustup" run "$toolchain" rustc --version
     fi
 }
 
 install_router() {
-    local tier=$1 installed list version
+    local tier=$1 installed list version newer_path newer_version
     installed=$(readlink -f "$bin/br")
     version=$(pin_version br)
+    if [[ "$installed" != "$HOME/.local/opt/br-router/"*/br-router ]] && find_newer_tool br "$version"; then
+        printf 'The agent tier router requires br %s.\n' "$version" >&2
+        return 1
+    fi
     list="$tier/agents/lib/beads-migrated.tsv"
     if [[ "$installed" == "$HOME/.local/opt/br-router/"*/br-router ]] &&
         cmp -s "$tier/agents/bin/br-router" "$installed" &&
@@ -178,10 +272,10 @@ install_tier_system_files() {
         sum=$(sha256sum "$src")
         sum=${sum%% *}
         if ! cmp -s "$src" "$journal"; then
+            printf 'pending %s\n' "$sum" > "$journal_stamp"
             sudo -n install -D -m 644 "$src" "$journal"
-            sudo -n systemctl restart systemd-journald
-            printf '%s\n' "$sum" > "$journal_stamp"
-        elif [ ! -f "$journal_stamp" ] || [ "$(cat "$journal_stamp")" != "$sum" ]; then
+        fi
+        if [ -f "$journal_stamp" ] && [ "$(cat "$journal_stamp")" = "pending $sum" ]; then
             sudo -n systemctl restart systemd-journald
             printf '%s\n' "$sum" > "$journal_stamp"
         fi
@@ -209,11 +303,19 @@ install_tier_system_files() {
 }
 
 run 'platform' platform
+run 'full clone check' require_full_clone
+run 'fresh start check' require_fresh_start_or_resume
 run 'sudo credentials (run sudo -v first)' sudo -n true
-run 'setup directory' mkdir -p "$bin" "$cache"
+run 'cloud-init wait' wait_for_cloud_init
+run 'setup state directory' mkdir -p "$state"
 # Hold the lock in this shell until all steps complete.
-exec 9< "$cache"
+exec 9< "$state"
 run 'setup lock' flock -n 9
+if [ ! -f "$state/started" ]; then
+    run 'fresh start check' require_fresh_start_or_resume
+    run 'record setup start' touch "$state/started"
+fi
+run 'setup directories' mkdir -p "$bin" "$cache"
 run 'Ubuntu packages' install_packages
 run 'login shell PATH' install_shell_path
 run 'host settings' configure_host
@@ -265,5 +367,6 @@ printf '%s\n' \
 if [ -d "$tier" ]; then
     printf 'Setup ok\n'
 else
-    printf 'Setup missing: br router (complete step 2)\n'
+    step='br router (complete step 2)'
+    exit 1
 fi
