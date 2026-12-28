@@ -368,9 +368,10 @@ printf '%s\n' \
     '7. codex login' \
     '8. copilot (run /login)' \
     '9. vercel login'
+# The base is whole without the agent tier: the login of step 1 comes first, and
+# step 2 runs this script again. So the last line is an ok that says what is next.
 if [ -d "$tier" ]; then
     printf 'Setup ok\n'
 else
-    step='br router (complete step 2)'
-    exit 1
+    printf 'Base ok. Next: steps 1 and 2 above. Step 2 installs the rest.\n'
 fi

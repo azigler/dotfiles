@@ -443,11 +443,7 @@ PY
                 ! grep -Fq '==> install agctl' "$work/out"
             exit ;;
     esac
-    if [ "$CASE_NAME" = manual ]; then
-        expect test "$status" = 1
-    else
-        expect test "$status" = 0
-    fi
+    expect test "$status" = 0
 
     case "$CASE_NAME" in
         release)
@@ -567,7 +563,8 @@ ORDER
                 /^Manual steps in order$/ { active=1 }
                 active && /^[0-9]+\./ { if ($1 != count ".") invalid=1; count++ }
                 END { exit !(count == 10 && !invalid) }' "$work/out" &&
-                grep -Fxq 'Setup missing: br router (complete step 2) (exit 1)' "$work/out" &&
+                [ "$status" = 0 ] && ! grep -q '^Setup' "$work/out" &&
+                [ "$(tail -n 1 "$work/out")" = 'Base ok. Next: steps 1 and 2 above. Step 2 installs the rest.' ] &&
                 grep -Fq 'bash ./bootstrap-agents.sh && bash ./ubuntu.setup.sh' "$work/out"
             ;;
         *) exit 2 ;;
