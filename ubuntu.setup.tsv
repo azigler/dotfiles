@@ -2,7 +2,7 @@
 # For portable artifacts a dash in the ARM columns means both use the x86 artifact.
 # Check overlapping test-machine pins with tools/ubuntu-setup-tools.sh --check-test-machines.
 # name	version	installer	targets	amd64 URL	amd64 SHA256	arm64 URL	arm64 SHA256
-ubuntu	archive	apt	ca-certificates curl git build-essential pkg-config python3 bzip2 xz-utils unzip zstd rsync ufw vim tmux gh ranger direnv zsh ripgrep lazygit fzf jq bubblewrap nginx fail2ban	-	-	-	-
+ubuntu	archive	apt	ca-certificates curl git build-essential pkg-config python3 bzip2 xz-utils unzip zstd rsync ufw vim tmux gh ranger direnv zsh ripgrep lazygit fzf jq bubblewrap sshfs nginx fail2ban	-	-	-	-
 tailscale	1.104.6	deb	tailscale	https://pkgs.tailscale.com/stable/ubuntu/pool/tailscale_1.104.6_amd64.deb	193acb9d298f2a00f157217cf574820a7ebea691d41afbb8ca40c1d54e888d3e	https://pkgs.tailscale.com/stable/ubuntu/pool/tailscale_1.104.6_arm64.deb	c2eff769cf9dcde4eaad9f3cc40e9ec44466d9387e6946c131b87350098568ac
 tailscale-key	stable-ubuntu	key	tailscale	https://pkgs.tailscale.com/stable/ubuntu/questing.noarmor.gpg	3e03dacf222698c60b8e2f990b809ca1b3e104de127767864284e6c228f1fb39	-	-
 agentgateway	1.5.0	raw	agentgateway	https://github.com/agentgateway/agentgateway/releases/download/v1.5.0/agentgateway-linux-amd64	daca5cda76e8c5ab0c1a75912fecf2d6365095403f810db72029c49d14a37e7b	https://github.com/agentgateway/agentgateway/releases/download/v1.5.0/agentgateway-linux-arm64	61f12dbb99669aa4b97b85a0040183fe4b098fa0a82a8c389665fe606517c13e
