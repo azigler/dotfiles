@@ -167,6 +167,7 @@ Setup saves the name in `/etc/estate-test-machine` for later runs and keeps
 ```bash
 (
     set -e
+    cd ~
     if command -v cloud-init >/dev/null; then timeout 600 cloud-init status --wait </dev/null || true; fi
     for attempt in 1 2 3; do
         if sudo -n apt-get -o DPkg::Lock::Timeout=600 -o APT::Update::Error-Mode=any update </dev/null; then break; fi
@@ -174,7 +175,7 @@ Setup saves the name in `/etc/estate-test-machine` for later runs and keeps
         sleep 30
     done
     sudo -n env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get -o DPkg::Lock::Timeout=600 -o DPkg::Options::=--force-confold install -y git ca-certificates </dev/null
-    git clone https://github.com/azigler/dotfiles
+    [ -d dotfiles ] || git clone https://github.com/azigler/dotfiles
     cd dotfiles
     bash ./ubuntu.setup.sh
 )

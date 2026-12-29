@@ -419,6 +419,10 @@ PY
             expect grep -Fxq 'timeout 600 cloud-init status --wait' "$work/trace"
             expect test "$(grep -c '^sudo -n apt-get .*DPkg::Lock::Timeout=600 .* update$' "$work/trace")" = 2
             expect grep -Eq '^sudo -n env .*apt-get .*DPkg::Lock::Timeout=600 .* install -y ' "$work/trace"
+            # Pasted again after a lost connection, from another folder: it goes on, without a second clone.
+            (cd "$work/repo" && PATH="$work/clone-bin:$work/bin" bash "$work/clone.sh") >> "$work/out" 2>&1 || true
+            expect test "$(grep -Fxc 'clone fixture reached setup' "$work/out")" = 2
+            expect test "$(grep -c '^git clone ' "$work/trace")" = 1
             exit ;;
     esac
 
