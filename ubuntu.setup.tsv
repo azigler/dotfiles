@@ -27,7 +27,7 @@ cursor	2026.12.23-045d656	tree	cursor-agent	https://downloads.cursor.com/lab/202
 rustup	1.29.1	rustup	rustup	https://static.rust-lang.org/rustup/archive/1.29.1/x86_64-unknown-linux-gnu/rustup-init	dda7234360b7f578ca8b0ddcb80145646fa61a67c1720a5abc7051b35c9fcb71	https://static.rust-lang.org/rustup/archive/1.29.1/aarch64-unknown-linux-gnu/rustup-init	15f6e4ce9f583b929c996c91562bad6d4454f3281de858b02cdfdef615fac433
 rust	1.98.1	toolchain	rustc cargo rustfmt clippy	-	-	-	-
 gemini	0.73.0	npm	gemini	https://registry.npmjs.org/@google/gemini-cli/-/gemini-cli-0.73.0.tgz	e0353318f007d18db3f66033f24d918e0b106ee1b19b904388117cfab06194d0	-	-
-codex	0.177.3	npm	codex	https://registry.npmjs.org/@openai/codex/-/codex-0.177.3.tgz	3bcbeb5c8384cd6bce9f1c1e77bab745622eea9aa089940e05cb371f3092618c	-	-
+codex	0.180.0	npm	codex	https://registry.npmjs.org/@openai/codex/-/codex-0.180.0.tgz	e901cbeba1224d545f653b84c7e15c105f0d20e249834c0ab6e525b0cbac6524	-	-
 copilot	1.0.89	npm	copilot	https://registry.npmjs.org/@github/copilot/-/copilot-1.0.89.tgz	afaff79c8dedafb2f99d304063ea567c34e96a8dbdf252296ccd3ab524181ea6	-	-
 vercel	65.15.0	npm	vercel vc	https://registry.npmjs.org/vercel/-/vercel-65.15.0.tgz	26a095a99b46fdc25452534068e7b3966ed3bc7a113cd0201927b372d304a1ee	-	-
 pinki	0.7.0	cargo	pinki	https://codeload.github.com/azigler/pinki/tar.gz/aac022dbbf1d7defe1159d6771c5a1abd56a3503	d0835a5217b5e0eb2b322893c77f702fbe6bf204627dd069c4c3855c75919c36	-	-
