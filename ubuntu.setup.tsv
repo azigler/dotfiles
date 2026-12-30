@@ -30,7 +30,7 @@ gemini	0.73.0	npm	gemini	https://registry.npmjs.org/@google/gemini-cli/-/gemini-
 codex	0.177.3	npm	codex	https://registry.npmjs.org/@openai/codex/-/codex-0.177.3.tgz	3bcbeb5c8384cd6bce9f1c1e77bab745622eea9aa089940e05cb371f3092618c	-	-
 copilot	1.0.89	npm	copilot	https://registry.npmjs.org/@github/copilot/-/copilot-1.0.89.tgz	afaff79c8dedafb2f99d304063ea567c34e96a8dbdf252296ccd3ab524181ea6	-	-
 vercel	65.15.0	npm	vercel vc	https://registry.npmjs.org/vercel/-/vercel-65.15.0.tgz	26a095a99b46fdc25452534068e7b3966ed3bc7a113cd0201927b372d304a1ee	-	-
-pinki	0.6.0	cargo	pinki	https://codeload.github.com/azigler/pinki/tar.gz/f0582591014b68751b91f783254ad04064b89d51	0bf66df3e38a2961a9f0f13ccd7c26e0b86992d46ddc27f0ed4714ae948c3822	-	-
+pinki	0.7.0	cargo	pinki	https://codeload.github.com/azigler/pinki/tar.gz/aac022dbbf1d7defe1159d6771c5a1abd56a3503	d0835a5217b5e0eb2b322893c77f702fbe6bf204627dd069c4c3855c75919c36	-	-
 ohmyzsh	3655f0065ddc5d5c53211581de215a3d7f95ed5b	vendor-tree	zsh/ohmyzsh	https://codeload.github.com/ohmyzsh/ohmyzsh/tar.gz/3655f0065ddc5d5c53211581de215a3d7f95ed5b	9b09662af65becba6fb48c70ee185ad3a369d1ff681c08905eba8fa49140f14b	-	-
 antigen	235311dbd282bd18dce1e965b3e9ffb13af04da2	vendor-antigen	zsh/.antigen	https://codeload.github.com/zsh-users/antigen/tar.gz/235311dbd282bd18dce1e965b3e9ffb13af04da2	a59d45a337cb10e1058e49f8e9c527661cf05817a353892f869b1134977f9967	-	-
 tpm	e261deb1b47614eed3400089ce7197dc68acc4eb	vendor-tree	tmux/plugins/tpm	https://codeload.github.com/tmux-plugins/tpm/tar.gz/e261deb1b47614eed3400089ce7197dc68acc4eb	72d92c512270d4857e27519ac97b92a52cf149afe4d92f26860c710f60bbbe37	-	-
